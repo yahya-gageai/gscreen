@@ -24,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <footer>
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
+          <a href="mailto:gscreen.gageai@gmail.com">gscreen.gageai@gmail.com</a>
         </footer>
       </body>
     </html>
