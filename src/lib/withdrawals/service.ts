@@ -51,9 +51,10 @@ export async function createWithdrawalRequest(
     await lockUser(tx, userId);
     const user = await tx.user.findUnique({
       where: { id: userId },
-      select: { id: true, createdAt: true },
+      select: { id: true, createdAt: true, suspendedAt: true },
     });
     if (!user) throw new WithdrawalNotFoundError("Account not found.");
+    if (user.suspendedAt) throw new WithdrawalRuleError("Suspended users cannot withdraw.");
 
     const debt = await tx.walletDebt.aggregate({
       where: { userId, outstandingCoins: { gt: 0 } },
@@ -133,6 +134,12 @@ export async function reviewWithdrawal(
     }
 
     if (input.decision === "approve") {
+      await lockUser(tx, withdrawal.userId);
+      const user = await tx.user.findUnique({
+        where: { id: withdrawal.userId },
+        select: { suspendedAt: true },
+      });
+      if (user?.suspendedAt) throw new WithdrawalRuleError("Suspended users cannot withdraw.");
       const paymentReference = input.paymentReference.trim();
       if (paymentReference.length < 1 || paymentReference.length > 150) {
         throw new WithdrawalRuleError("Enter a payment reference between 1 and 150 characters.");

@@ -60,6 +60,8 @@ enum PayoutMethod {
 enum AdminAuditAction {
   WITHDRAWAL_APPROVED
   WITHDRAWAL_REJECTED
+  USER_SUSPENDED
+  USER_RESTORED
 }
 
 enum DebtRepaymentStatus {
@@ -73,6 +75,8 @@ model User {
   name                 String?
   passwordHash         String
   role                 UserRole              @default(USER)
+  suspendedAt          DateTime?
+  termsAcceptedAt      DateTime?
   referralCode         String                @unique
   referredById         String?
   referredBy           User?                 @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)

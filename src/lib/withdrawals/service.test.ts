@@ -120,6 +120,20 @@ describe("withdrawal rules", () => {
     })).rejects.toThrow("not have enough available coins");
   });
 
+  it("blocks suspended users from requesting withdrawals without changing balances", async () => {
+    await addAvailableCoins(userId, 5_000);
+    await prisma.user.update({ where: { id: userId }, data: { suspendedAt: new Date() } });
+
+    await expect(createWithdrawalRequest(userId, {
+      amountCoins: 3_000,
+      method: PayoutMethod.JAZZCASH,
+      payoutDetails: "test-account",
+    })).rejects.toThrow("Suspended users cannot withdraw");
+
+    expect(await getAvailableCoins(userId)).toBe(5_000);
+    expect(await prisma.withdrawal.count({ where: { userId } })).toBe(0);
+  });
+
   it("holds available coins and returns them after a rejection with an audit record", async () => {
     await addAvailableCoins(userId, 5_000);
     const withdrawal = await createWithdrawalRequest(userId, {
@@ -161,6 +175,24 @@ describe("withdrawal rules", () => {
     expect(await prisma.adminAuditLog.count({
       where: { adminId, targetId: withdrawal.id, action: "WITHDRAWAL_APPROVED" },
     })).toBe(1);
+  });
+
+  it("does not approve a pending withdrawal after the user is suspended", async () => {
+    await addAvailableCoins(userId, 4_000);
+    const withdrawal = await createWithdrawalRequest(userId, {
+      amountCoins: 3_000,
+      method: PayoutMethod.BANK,
+      payoutDetails: "bank-account-1234",
+    });
+    await prisma.user.update({ where: { id: userId }, data: { suspendedAt: new Date() } });
+
+    await expect(reviewWithdrawal(adminId, withdrawal.id, {
+      decision: "approve",
+      paymentReference: "payment-transaction-123",
+    })).rejects.toThrow("Suspended users cannot withdraw");
+
+    expect(await prisma.withdrawal.findUniqueOrThrow({ where: { id: withdrawal.id } })).toMatchObject({ status: "PENDING" });
+    expect(await getAvailableCoins(userId)).toBe(1_000);
   });
 
   it("prevents concurrent requests from spending the same available coins", async () => {

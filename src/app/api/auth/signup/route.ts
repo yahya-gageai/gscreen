@@ -1,23 +1,16 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { signupSchema } from "@/lib/signup-schema";
 
 export const runtime = "nodejs";
-
-const signupSchema = z.object({
-  name: z.string().trim().max(80).optional(),
-  email: z.string().trim().email().max(254),
-  password: z.string().min(12).max(72),
-  referralCode: z.string().trim().max(64).optional(),
-});
 
 export async function POST(request: Request) {
   const parsed = signupSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Enter a valid email and a password of at least 12 characters." }, { status: 400 });
+    return NextResponse.json({ error: "Enter a valid email, use a password of at least 12 characters, and confirm the age and Terms checkbox." }, { status: 400 });
   }
 
   const email = parsed.data.email.toLowerCase();
@@ -38,6 +31,7 @@ export async function POST(request: Request) {
           passwordHash,
           referralCode,
           referredById: referrer?.id,
+          termsAcceptedAt: new Date(),
         },
         select: { id: true },
       });

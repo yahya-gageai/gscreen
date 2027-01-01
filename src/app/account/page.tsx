@@ -33,6 +33,7 @@ export default async function AccountPage() {
   return (
     <main>
       <h1>Welcome{user.name ? `, ${user.name}` : ""}</h1>
+      {user.suspendedAt && <p className="notice">Your account is suspended. You cannot earn or withdraw while it is suspended.</p>}
       <div className="grid">
         <section className="card"><p className="muted">Available</p><h2>{availableCoins.toLocaleString()} coins</h2><p>${(availableCoins / 1000).toFixed(2)} equivalent</p></section>
         <section className="card"><p className="muted">Pending</p><h2>{pendingCoins.toLocaleString()} coins</h2><p>Pending coins are held 30–45 days for verification.</p></section>
@@ -49,7 +50,9 @@ export default async function AccountPage() {
         )}
       </section>
       {outstandingDebt > 0 && <p className="notice">Outstanding reversal debt: {outstandingDebt.toLocaleString()} coins. Future released rewards pay this down before becoming available.</p>}
-      {withdrawalsEnabled()
+      {user.suspendedAt
+        ? <section className="card"><h2>Withdraw</h2><p>Withdrawals are unavailable while your account is suspended.</p></section>
+        : withdrawalsEnabled()
         ? <WithdrawalForm availableCoins={availableCoins} hasDebt={outstandingDebt > 0} />
         : <section className="card"><h2>Withdraw</h2><p>Withdrawals are currently disabled.</p></section>}
       <section className="card">

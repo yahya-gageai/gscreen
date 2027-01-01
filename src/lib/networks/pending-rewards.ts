@@ -8,6 +8,7 @@ export async function releaseMaturedPendingRewards(now = new Date()) {
         status: LedgerStatus.PENDING,
         type: { in: [LedgerType.EARNING, LedgerType.REFERRAL_EARNING] },
         releaseAt: { lte: now },
+        user: { is: { suspendedAt: null } },
       },
       select: { id: true, userId: true },
     });
@@ -21,6 +22,7 @@ export async function releaseMaturedPendingRewards(now = new Date()) {
         id: { in: eligible.map((entry) => entry.id) },
         status: LedgerStatus.PENDING,
         releaseAt: { lte: now },
+        user: { is: { suspendedAt: null } },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });

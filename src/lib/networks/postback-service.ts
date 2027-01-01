@@ -7,6 +7,7 @@ import type { MockPostback } from "./mock-adapter";
 
 export class PostbackNotFoundError extends Error {}
 export class PostbackConflictError extends Error {}
+export class PostbackUserSuspendedError extends Error {}
 
 type PostbackResult =
   | { status: "credited"; userCoins: number; referrerCoins: number }
@@ -49,6 +50,7 @@ export async function processMockPostback(
 
       const action = event.action === "credit" ? PostbackAction.CREDIT : PostbackAction.REVERSAL;
       if (event.action === "credit") {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${event.userId} FOR UPDATE`;
         const existingTransaction = await tx.providerTransaction.findUnique({
           where: { provider_externalTransactionId: { provider, externalTransactionId: event.transactionId } },
         });
@@ -56,18 +58,32 @@ export async function processMockPostback(
 
         const user = await tx.user.findUnique({
           where: { id: event.userId },
-          select: { id: true, referredById: true },
+          select: {
+            id: true,
+            suspendedAt: true,
+            referredById: true,
+          },
         });
         if (!user) throw new PostbackNotFoundError("The postback user does not exist.");
+        if (user.suspendedAt) throw new PostbackUserSuspendedError("Suspended users cannot earn rewards.");
 
-        const split = splitNetRevenueCents(event.netRevenueCents, user.referredById !== null);
+        let activeReferrerId: string | null = null;
+        if (user.referredById) {
+          await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.referredById} FOR UPDATE`;
+          const referrer = await tx.user.findUnique({
+            where: { id: user.referredById },
+            select: { suspendedAt: true },
+          });
+          if (referrer && !referrer.suspendedAt) activeReferrerId = user.referredById;
+        }
+        const split = splitNetRevenueCents(event.netRevenueCents, activeReferrerId !== null);
         const releaseAt = new Date(now.getTime() + PENDING_DAYS_MAX * 24 * 60 * 60 * 1000);
         const transaction = await tx.providerTransaction.create({
           data: {
             provider,
             externalTransactionId: event.transactionId,
             userId: user.id,
-            referrerId: user.referredById,
+            referrerId: activeReferrerId,
             netRevenueCents: event.netRevenueCents,
             userCoins: split.userCoins,
             referrerCoins: split.referrerCoins,
@@ -86,10 +102,10 @@ export async function processMockPostback(
             releaseAt,
           },
         });
-        if (user.referredById && split.referrerCoins > 0) {
+        if (activeReferrerId && split.referrerCoins > 0) {
           await tx.walletEntry.create({
             data: {
-              userId: user.referredById,
+              userId: activeReferrerId,
               providerTransactionId: transaction.id,
               type: LedgerType.REFERRAL_EARNING,
               status: LedgerStatus.PENDING,

@@ -52,6 +52,11 @@ async function main() {
       if (!user) throw new Error(`No signup account found for ${email}. Sign up in the local preview, then retry.`);
 
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE`;
+      const currentUser = await tx.user.findUnique({
+        where: { id: user.id },
+        select: { suspendedAt: true },
+      });
+      if (currentUser?.suspendedAt) throw new Error("Cannot grant test coins to a suspended account.");
       const reference = `dev-test-grant:10000:${user.id}`;
       const previousGrant = await tx.walletEntry.findUnique({ where: { reference } });
       if (previousGrant) throw new Error(`The 10,000 test-coin grant was already used for ${email}.`);

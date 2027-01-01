@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 type Props = { mode: "signup" | "login" };
@@ -43,6 +44,12 @@ export function AuthForm({ mode }: Props) {
       <label>Email <input name="email" type="email" autoComplete="email" required /></label>
       {mode === "signup" && (
         <label>Referral code (optional) <input name="referralCode" autoComplete="off" /></label>
+      )}
+      {mode === "signup" && (
+        <label className="checkbox-label">
+          <input name="termsAccepted" type="checkbox" value="true" required />
+          <span>I am 18 or older and accept the <Link href="/terms">Terms</Link></span>
+        </label>
       )}
       <label>
         Password

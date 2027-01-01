@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { cpxAdapter } from "./cpx";
 import { signMockPostback, type MockPostback } from "./mock-adapter";
 import { releaseMaturedPendingRewards } from "./pending-rewards";
-import { processMockPostback } from "./postback-service";
+import { PostbackUserSuspendedError, processMockPostback } from "./postback-service";
 
 const mockSecret = "test-only-cpx-secret-for-postback-tests";
 let userIds: string[] = [];
@@ -113,6 +113,28 @@ describe("mock network postbacks", () => {
     })).toBe(2);
   });
 
+  it("does not credit a suspended participant", async () => {
+    const event = makeCreditEvent();
+    await prisma.user.update({ where: { id: userId }, data: { suspendedAt: new Date() } });
+
+    await expect(deliverMockPostback(event)).rejects.toBeInstanceOf(PostbackUserSuspendedError);
+    expect(await prisma.providerTransaction.count({
+      where: { provider: NetworkProvider.CPX, externalTransactionId: event.transactionId },
+    })).toBe(0);
+    expect(await prisma.walletEntry.count({ where: { userId } })).toBe(0);
+  });
+
+  it("does not award referral coins to a suspended referrer", async () => {
+    const event = makeCreditEvent();
+    await prisma.user.update({ where: { id: referrerId }, data: { suspendedAt: new Date() } });
+
+    expect(await deliverMockPostback(event)).toEqual({ status: "credited", userCoins: 700, referrerCoins: 0 });
+    expect(await prisma.walletEntry.count({ where: { userId: referrerId } })).toBe(0);
+    expect(await prisma.providerTransaction.findUniqueOrThrow({
+      where: { provider_externalTransactionId: { provider: NetworkProvider.CPX, externalTransactionId: event.transactionId } },
+    })).toMatchObject({ referrerId: null, referrerCoins: 0, platformCoinsEquivalent: 300 });
+  });
+
   it("reverses an available reward and its one-level referral credit", async () => {
     const credit = makeCreditEvent();
     await deliverMockPostback(credit);
@@ -177,5 +199,23 @@ describe("mock network postbacks", () => {
     });
     expect(await releaseMaturedPendingRewards(new Date("2019-12-31T23:59:59.000Z"))).toMatchObject({ count: 0 });
     expect(await releaseMaturedPendingRewards(new Date("2020-01-01T00:00:00.000Z"))).toMatchObject({ count: 2 });
+  });
+
+  it("leaves a suspended user's matured rewards pending", async () => {
+    const event = makeCreditEvent();
+    await deliverMockPostback(event);
+    await prisma.walletEntry.updateMany({
+      where: { reference: { startsWith: `network:CPX:${event.transactionId}:` } },
+      data: { releaseAt: new Date("2020-01-01T00:00:00.000Z") },
+    });
+    await prisma.user.update({ where: { id: userId }, data: { suspendedAt: new Date() } });
+
+    expect(await releaseMaturedPendingRewards(new Date("2020-01-01T00:00:00.000Z"))).toMatchObject({ count: 1 });
+    expect(await prisma.walletEntry.findUniqueOrThrow({
+      where: { reference: `network:CPX:${event.transactionId}:user` },
+    })).toMatchObject({ status: LedgerStatus.PENDING, amountCoins: 700 });
+    expect(await prisma.walletEntry.findUniqueOrThrow({
+      where: { reference: `network:CPX:${event.transactionId}:referrer` },
+    })).toMatchObject({ status: LedgerStatus.AVAILABLE, amountCoins: 100 });
   });
 });

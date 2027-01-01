@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { networkAdapters } from "@/lib/networks";
-import { PostbackConflictError, PostbackNotFoundError, processMockPostback } from "@/lib/networks/postback-service";
+import { PostbackConflictError, PostbackNotFoundError, PostbackUserSuspendedError, processMockPostback } from "@/lib/networks/postback-service";
 
 export const runtime = "nodejs";
 
@@ -28,6 +28,9 @@ export async function POST(request: Request, context: { params: Promise<{ networ
     }
     if (error instanceof PostbackNotFoundError) {
       return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof PostbackUserSuspendedError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
     }
     if (error instanceof PostbackConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 });

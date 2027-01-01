@@ -52,7 +52,7 @@ export async function getCurrentUser() {
 
   return prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, role: true, referralCode: true },
+    select: { id: true, email: true, name: true, role: true, referralCode: true, suspendedAt: true },
   });
 }
 
