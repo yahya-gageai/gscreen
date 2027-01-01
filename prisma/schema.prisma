@@ -26,33 +26,86 @@ enum LedgerType {
   REVERSAL
 }
 
+enum NetworkProvider {
+  CPX
+  AYET
+  LOOTABLY
+  BITLABS
+}
+
+enum ProviderTransactionStatus {
+  CREDITED
+  REVERSED
+}
+
+enum PostbackAction {
+  CREDIT
+  REVERSAL
+}
+
 model User {
-  id              String        @id @default(cuid())
-  email           String        @unique
-  name            String?
-  passwordHash    String
-  role            UserRole      @default(USER)
-  referralCode    String        @unique
-  referredById    String?
-  referredBy      User?         @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
-  referrals       User[]        @relation("UserReferrals")
-  walletEntries   WalletEntry[]
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                   String                @id @default(cuid())
+  email                String                @unique
+  name                 String?
+  passwordHash         String
+  role                 UserRole              @default(USER)
+  referralCode         String                @unique
+  referredById         String?
+  referredBy           User?                 @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals            User[]                @relation("UserReferrals")
+  walletEntries        WalletEntry[]
+  providerTransactions ProviderTransaction[] @relation("ProviderRewardUser")
+  referredTransactions ProviderTransaction[] @relation("ProviderRewardReferrer")
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 }
 
 model WalletEntry {
-  id             String       @id @default(cuid())
-  userId         String
-  user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  type           LedgerType
-  status         LedgerStatus
-  amountCoins    Int
-  reference      String       @unique
-  description    String
-  releaseAt      DateTime?
-  createdAt      DateTime     @default(now())
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type        LedgerType
+  status      LedgerStatus
+  amountCoins Int
+  reference   String       @unique
+  description String
+  releaseAt   DateTime?
+  createdAt   DateTime     @default(now())
 
   @@index([userId, status, createdAt])
   @@index([status, releaseAt])
+}
+
+model ProviderTransaction {
+  id                      String                    @id @default(cuid())
+  provider                NetworkProvider
+  externalTransactionId   String
+  userId                  String
+  user                    User                      @relation("ProviderRewardUser", fields: [userId], references: [id], onDelete: Restrict)
+  referrerId              String?
+  referrer                User?                     @relation("ProviderRewardReferrer", fields: [referrerId], references: [id], onDelete: SetNull)
+  netRevenueCents         Int
+  userCoins               Int
+  referrerCoins           Int
+  platformCoinsEquivalent Int
+  status                  ProviderTransactionStatus @default(CREDITED)
+  createdAt               DateTime                  @default(now())
+  reversedAt              DateTime?
+  receipts                PostbackReceipt[]
+
+  @@unique([provider, externalTransactionId])
+}
+
+model PostbackReceipt {
+  id                    String              @id @default(cuid())
+  provider              NetworkProvider
+  eventId               String
+  externalTransactionId String
+  action                PostbackAction
+  payloadHash           String
+  receivedAt            DateTime            @default(now())
+  transaction           ProviderTransaction @relation(fields: [provider, externalTransactionId], references: [provider, externalTransactionId], onDelete: Restrict)
+
+  @@unique([provider, eventId])
+  @@index([provider, externalTransactionId])
 }

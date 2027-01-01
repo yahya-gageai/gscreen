@@ -1,6 +1,6 @@
 # Gscreen Rewards
 
-Next.js, TypeScript, PostgreSQL, and Prisma starter for a rewards platform. Stage 1 includes account signup/login, a pending/available coin ledger, an admin read-only dashboard, and Terms/Privacy pages. No offer providers are connected yet, so the app does not currently award coins.
+Next.js, TypeScript, PostgreSQL, and Prisma starter for a rewards platform. Stage 1 includes account signup/login, a pending/available coin ledger, an admin read-only dashboard, and Terms/Privacy pages. Stage 2 currently includes local-only mock postback adapters and an idempotent ledger pipeline; real network credentials and production callbacks remain disabled.
 
 ## Local development
 
@@ -38,7 +38,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-The reward-policy unit tests do not require a database. To manually check signup, login, and the dashboard, run the app with PostgreSQL configured in `.env`.
+The postback integration tests use PostgreSQL configured in `.env`. To manually check signup, login, and the dashboard, run the app with PostgreSQL configured in `.env`.
 
 ## Render deployment
 
@@ -53,6 +53,21 @@ Do not commit `.env` or paste production credentials into source control. `.env.
 - Intended net-revenue split: 70% to the participant, 10% to a directly referring member when applicable, and 20% to the platform. When there is no eligible referrer, the unallocated referral share remains with the platform.
 - The planned minimum withdrawal is 3,000 coins ($3); withdrawals and payment methods are not enabled in Stage 1.
 - There is no joining fee or promise of income. Only ad providers that permit cash-convertible rewards may be enabled.
+
+## Stage 2 mock postbacks
+
+Each mock adapter lives in its own file under `src/lib/networks/`. The matching `MOCK_CPX_SECRET`, `MOCK_AYET_SECRET`, `MOCK_LOOTABLY_SECRET`, or `MOCK_BITLABS_SECRET` enables only that provider's mock endpoint in non-production environments. Omit these secrets to leave that mock disabled. Mock requests use a test-only HMAC-SHA256 over the exact raw JSON body in the `x-mock-signature` header. The endpoint is hard-disabled in production; this shared mock signature is not any provider's real signature.
+
+The callback pipeline records provider event IDs and conversion IDs transactionally, credits pending coins once, and handles reversals. Mock credits are held for 45 days; a Render cron service runs `npm run db:release` hourly to move matured earnings into available balance. Run `npm test` with the local PostgreSQL database running to exercise signature rejection, duplicate delivery, reversal, release timing, and revenue-split behavior.
+
+Official docs reviewed:
+
+- [CPX Research integration documentation](https://cpx-research.com/en/doc.php) describes its secure hash for user integration, but does not provide enough publicly accessible postback-signature detail to implement a real callback safely.
+- [ayeT public documentation index](https://docs.ayetstudios.com/user-support/sitemap.md) currently exposes user-support material, not publisher callback authentication details. Its real adapter remains unimplemented.
+- [Lootably Postbacks](https://documentation.lootably.com/docs/postbacks.md) and [Conversion Webhooks](https://documentation.lootably.com/docs/conversion-webhooks.md) describe distinct auth and event formats, including webhook reconciliation states.
+- [BitLabs callback hashing](https://developer.bitlabs.ai/docs/securing-callbacks-through-hashing.md), [reward/reconciliation callbacks](https://developer.bitlabs.ai/docs/general-reward-callbacks.md), and [callback parameters](https://developer.bitlabs.ai/docs/callback-parameters.md) document URL HMAC validation, transaction IDs, and reconciliation references.
+
+The mock adapters intentionally do not claim compatibility with these provider protocols. Do not configure production provider credentials until their provider-specific adapters and signatures are implemented and verified against the partner dashboard.
 
 ## Project layout
 

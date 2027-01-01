@@ -11,6 +11,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:release": "tsx scripts/release-matured-entries.ts",
     "admin:promote": "tsx scripts/promote-admin.ts"
   },
   "dependencies": {
