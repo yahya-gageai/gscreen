@@ -72,10 +72,10 @@ afterEach(async () => {
   await prisma.postbackReceipt.deleteMany({
     where: { provider: NetworkProvider.CPX, externalTransactionId: { in: transactionIds } },
   });
+  await prisma.walletEntry.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.providerTransaction.deleteMany({
     where: { provider: NetworkProvider.CPX, externalTransactionId: { in: transactionIds } },
   });
-  await prisma.walletEntry.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
 });
 

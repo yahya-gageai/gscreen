@@ -23,6 +23,8 @@ enum LedgerType {
   REFERRAL_EARNING
   ADMIN_ADJUSTMENT
   WITHDRAWAL
+  WITHDRAWAL_REFUND
+  DEBT_REPAYMENT
   REVERSAL
 }
 
@@ -43,6 +45,28 @@ enum PostbackAction {
   REVERSAL
 }
 
+enum WithdrawalStatus {
+  PENDING
+  PAID
+  REJECTED
+}
+
+enum PayoutMethod {
+  JAZZCASH
+  EASYPAISA
+  BANK
+}
+
+enum AdminAuditAction {
+  WITHDRAWAL_APPROVED
+  WITHDRAWAL_REJECTED
+}
+
+enum DebtRepaymentStatus {
+  APPLIED
+  REVERSED
+}
+
 model User {
   id                   String                @id @default(cuid())
   email                String                @unique
@@ -56,24 +80,36 @@ model User {
   walletEntries        WalletEntry[]
   providerTransactions ProviderTransaction[] @relation("ProviderRewardUser")
   referredTransactions ProviderTransaction[] @relation("ProviderRewardReferrer")
+  withdrawals          Withdrawal[]          @relation("WithdrawalOwner")
+  reviewedWithdrawals  Withdrawal[]          @relation("WithdrawalReviewer")
+  walletDebts          WalletDebt[]
+  adminActions         AdminAuditLog[]
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 }
 
 model WalletEntry {
-  id          String       @id @default(cuid())
-  userId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  type        LedgerType
-  status      LedgerStatus
-  amountCoins Int
-  reference   String       @unique
-  description String
-  releaseAt   DateTime?
-  createdAt   DateTime     @default(now())
+  id                     String               @id @default(cuid())
+  userId                 String
+  user                   User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type                   LedgerType
+  status                 LedgerStatus
+  amountCoins            Int
+  reference              String               @unique
+  description            String
+  releaseAt              DateTime?
+  withdrawalId           String?
+  withdrawal             Withdrawal?          @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
+  providerTransactionId  String?
+  providerTransaction    ProviderTransaction? @relation(fields: [providerTransactionId], references: [id], onDelete: Restrict)
+  repaymentSources       DebtRepayment[]      @relation("DebtRepaymentSource")
+  repaymentLedgerEntries DebtRepayment[]      @relation("DebtRepaymentLedger")
+  createdAt              DateTime             @default(now())
 
   @@index([userId, status, createdAt])
   @@index([status, releaseAt])
+  @@index([withdrawalId])
+  @@index([providerTransactionId, status])
 }
 
 model ProviderTransaction {
@@ -92,6 +128,8 @@ model ProviderTransaction {
   createdAt               DateTime                  @default(now())
   reversedAt              DateTime?
   receipts                PostbackReceipt[]
+  walletEntries           WalletEntry[]
+  debts                   WalletDebt[]
 
   @@unique([provider, externalTransactionId])
 }
@@ -108,4 +146,71 @@ model PostbackReceipt {
 
   @@unique([provider, eventId])
   @@index([provider, externalTransactionId])
+}
+
+model Withdrawal {
+  id               String           @id @default(cuid())
+  userId           String
+  user             User             @relation("WithdrawalOwner", fields: [userId], references: [id], onDelete: Restrict)
+  amountCoins      Int
+  method           PayoutMethod
+  payoutDetails    String
+  status           WithdrawalStatus @default(PENDING)
+  riskFlags        String[]         @default([])
+  paymentReference String?
+  reviewNote       String?
+  reviewedById     String?
+  reviewedBy       User?            @relation("WithdrawalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  requestedAt      DateTime         @default(now())
+  reviewedAt       DateTime?
+  walletEntries    WalletEntry[]
+
+  @@index([userId, status, requestedAt])
+  @@index([status, requestedAt])
+}
+
+model AdminAuditLog {
+  id        String           @id @default(cuid())
+  adminId   String
+  admin     User             @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  action    AdminAuditAction
+  targetId  String
+  details   Json
+  createdAt DateTime         @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([targetId, createdAt])
+}
+
+model WalletDebt {
+  id                    String              @id @default(cuid())
+  userId                String
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  providerTransactionId String
+  providerTransaction   ProviderTransaction @relation(fields: [providerTransactionId], references: [id], onDelete: Restrict)
+  reference             String              @unique
+  amountCoins           Int
+  outstandingCoins      Int
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  repayments            DebtRepayment[]
+
+  @@index([userId, outstandingCoins, createdAt])
+}
+
+model DebtRepayment {
+  id            String              @id @default(cuid())
+  debtId        String
+  debt          WalletDebt          @relation(fields: [debtId], references: [id], onDelete: Restrict)
+  sourceEntryId String
+  sourceEntry   WalletEntry         @relation("DebtRepaymentSource", fields: [sourceEntryId], references: [id], onDelete: Restrict)
+  ledgerEntryId String              @unique
+  ledgerEntry   WalletEntry         @relation("DebtRepaymentLedger", fields: [ledgerEntryId], references: [id], onDelete: Restrict)
+  amountCoins   Int
+  status        DebtRepaymentStatus @default(APPLIED)
+  createdAt     DateTime            @default(now())
+  reversedAt    DateTime?
+
+  @@unique([debtId, sourceEntryId])
+  @@index([sourceEntryId, status])
 }

@@ -3,9 +3,9 @@ export default function PrivacyPage() {
     <h1>Privacy Policy</h1>
     <p>Last updated: December 31, 2026</p>
     <h2>Information we collect</h2>
-    <p>We store account details you provide, password hashes, referral relationships, session cookies, and wallet ledger records. If reward providers are enabled later, we may receive offer activity and identifiers needed to validate rewards.</p>
+    <p>We store account details you provide, password hashes, referral relationships, session cookies, and wallet ledger records. Withdrawal requests also store your selected payment method and payout details, payment references, and review records. If reward providers are enabled later, we may receive offer activity and identifiers needed to validate rewards.</p>
     <h2>How information is used</h2>
-    <p>Information is used to operate accounts, verify activity, maintain balances, prevent abuse, support users, and meet legal obligations. We do not store plaintext passwords. We do not sell personal information.</p>
+    <p>Information is used to operate accounts, verify activity, maintain balances, review and pay withdrawals, prevent abuse, support users, and meet legal obligations. Payout details are visible to authorized administrators for payment processing. We do not store plaintext passwords. We do not sell personal information.</p>
     <h2>Sharing and retention</h2>
     <p>Necessary account or event data may be shared with enabled reward providers for verification and fraud prevention. Records are retained as needed to provide the service, resolve disputes, and meet legal requirements.</p>
     <h2>Security and choices</h2>

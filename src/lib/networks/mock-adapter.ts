@@ -48,7 +48,10 @@ export function createMockAdapter(provider: NetworkProvider, secretName: string)
 
   return {
     provider,
-    enabled: () => process.env.NODE_ENV !== "production" && getSecret() !== null,
+    enabled: () =>
+      process.env.NODE_ENV !== "production" &&
+      process.env.MOCK_NETWORKS_ENABLED !== "false" &&
+      getSecret() !== null,
     verify: (rawBody, signature) => {
       const secret = getSecret();
       return secret !== null && verifyMockSignature(rawBody, signature, secret);

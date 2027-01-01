@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { LedgerStatus, LedgerType, PostbackAction, Prisma, ProviderTransactionStatus, type NetworkProvider } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PENDING_DAYS_MAX, splitNetRevenueCents } from "@/lib/reward-policy";
+import { recordReversalDebt, restoreDebtRepayments } from "@/lib/withdrawals/service";
 import type { MockPostback } from "./mock-adapter";
 
 export class PostbackNotFoundError extends Error {}
@@ -61,7 +62,7 @@ export async function processMockPostback(
 
         const split = splitNetRevenueCents(event.netRevenueCents, user.referredById !== null);
         const releaseAt = new Date(now.getTime() + PENDING_DAYS_MAX * 24 * 60 * 60 * 1000);
-        await tx.providerTransaction.create({
+        const transaction = await tx.providerTransaction.create({
           data: {
             provider,
             externalTransactionId: event.transactionId,
@@ -76,6 +77,7 @@ export async function processMockPostback(
         await tx.walletEntry.create({
           data: {
             userId: user.id,
+            providerTransactionId: transaction.id,
             type: LedgerType.EARNING,
             status: LedgerStatus.PENDING,
             amountCoins: split.userCoins,
@@ -88,6 +90,7 @@ export async function processMockPostback(
           await tx.walletEntry.create({
             data: {
               userId: user.referredById,
+              providerTransactionId: transaction.id,
               type: LedgerType.REFERRAL_EARNING,
               status: LedgerStatus.PENDING,
               amountCoins: split.referrerCoins,
@@ -113,6 +116,10 @@ export async function processMockPostback(
         where: { provider_externalTransactionId: { provider, externalTransactionId: event.transactionId } },
       });
       if (!transaction) throw new PostbackNotFoundError("The conversion to reverse does not exist.");
+      const affectedUserIds = [...new Set([transaction.userId, transaction.referrerId].filter((id): id is string => id !== null))].sort();
+      for (const userId of affectedUserIds) {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      }
 
       await tx.postbackReceipt.create({
         data: {
@@ -146,16 +153,36 @@ export async function processMockPostback(
           });
         } else if (entry.status === LedgerStatus.AVAILABLE) {
           const recipient = entry.type === LedgerType.REFERRAL_EARNING ? "referrer" : "user";
-          await tx.walletEntry.create({
-            data: {
-              userId: entry.userId,
-              type: LedgerType.REVERSAL,
-              status: LedgerStatus.AVAILABLE,
-              amountCoins: -entry.amountCoins,
-              reference: walletReference(provider, event.transactionId, `reversal-${recipient}`),
-              description: `${provider} mock reward reversal`,
-            },
+          await restoreDebtRepayments(tx, entry.id, now);
+          const balance = await tx.walletEntry.aggregate({
+            where: { userId: entry.userId, status: LedgerStatus.AVAILABLE },
+            _sum: { amountCoins: true },
           });
+          const recoveredCoins = Math.min(entry.amountCoins, Math.max(0, balance._sum.amountCoins ?? 0));
+          if (recoveredCoins > 0) {
+            await tx.walletEntry.create({
+              data: {
+                userId: entry.userId,
+                providerTransactionId: transaction.id,
+                type: LedgerType.REVERSAL,
+                status: LedgerStatus.AVAILABLE,
+                amountCoins: -recoveredCoins,
+                reference: walletReference(provider, event.transactionId, `reversal-${recipient}`),
+                description: `${provider} mock reward reversal`,
+              },
+            });
+          }
+          const outstandingCoins = entry.amountCoins - recoveredCoins;
+          if (outstandingCoins > 0) {
+            await recordReversalDebt(tx, {
+              userId: entry.userId,
+              providerTransactionId: transaction.id,
+              provider,
+              externalTransactionId: event.transactionId,
+              recipient,
+              amountCoins: outstandingCoins,
+            });
+          }
         }
       }
       return { status: "reversed" };

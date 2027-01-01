@@ -1,23 +1,31 @@
 databases:
-  - name: gscreen-db
-    plan: basic-256mb
-    databaseName: gscreen
+  - name: gscreen-rewards-prod-db
+    plan: free
+    databaseName: gscreen_rewards_prod
     user: gscreen
 
 services:
   - type: web
     name: gscreen-rewards
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci && npm run build
     startCommand: npm run db:deploy && npm start
     healthCheckPath: /
     envVars:
       - key: NODE_VERSION
         value: 24.22.0
+      - key: NODE_ENV
+        value: production
+      - key: MOCK_NETWORKS_ENABLED
+        value: "false"
+      - key: TEST_COINS_ENABLED
+        value: "false"
+      - key: WITHDRAWALS_ENABLED
+        value: "false"
       - key: DATABASE_URL
         fromDatabase:
-          name: gscreen-db
+          name: gscreen-rewards-prod-db
           property: connectionString
       - key: AUTH_SECRET
         generateValue: true
@@ -26,17 +34,3 @@ services:
           name: gscreen-rewards
           type: web
           property: url
-  - type: cron
-    name: gscreen-release-pending
-    runtime: node
-    plan: starter
-    schedule: "0 * * * *"
-    buildCommand: npm ci
-    startCommand: npm run db:release
-    envVars:
-      - key: NODE_VERSION
-        value: 24.22.0
-      - key: DATABASE_URL
-        fromDatabase:
-          name: gscreen-db
-          property: connectionString

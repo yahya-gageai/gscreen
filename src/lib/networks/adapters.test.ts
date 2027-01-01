@@ -11,6 +11,7 @@ const mockSecrets = {
 const originalSecrets = Object.fromEntries(
   Object.values(mockSecrets).map((name) => [name, process.env[name]]),
 );
+const originalMockToggle = process.env.MOCK_NETWORKS_ENABLED;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -18,6 +19,8 @@ afterEach(() => {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
+  if (originalMockToggle === undefined) delete process.env.MOCK_NETWORKS_ENABLED;
+  else process.env.MOCK_NETWORKS_ENABLED = originalMockToggle;
 });
 
 describe("mock network activation", () => {
@@ -31,6 +34,10 @@ describe("mock network activation", () => {
     }
 
     vi.stubEnv("NODE_ENV", "production");
+    expect(Object.values(networkAdapters).every((adapter) => !adapter.enabled())).toBe(true);
+
+    vi.stubEnv("NODE_ENV", "test");
+    vi.stubEnv("MOCK_NETWORKS_ENABLED", "false");
     expect(Object.values(networkAdapters).every((adapter) => !adapter.enabled())).toBe(true);
   });
 });

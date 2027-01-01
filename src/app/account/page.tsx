@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { LogoutButton } from "@/app/logout-button";
+import { WithdrawalForm } from "@/app/account/withdrawal-form";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { withdrawalsEnabled } from "@/lib/withdrawals/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountPage() {
   const user = await requireUser();
-  const [pending, available, entries] = await Promise.all([
+  const [pending, available, entries, withdrawals, debt] = await Promise.all([
     prisma.walletEntry.aggregate({ where: { userId: user.id, status: "PENDING" }, _sum: { amountCoins: true } }),
     prisma.walletEntry.aggregate({ where: { userId: user.id, status: "AVAILABLE" }, _sum: { amountCoins: true } }),
     prisma.walletEntry.findMany({
@@ -16,9 +18,17 @@ export default async function AccountPage() {
       take: 25,
       select: { id: true, type: true, status: true, amountCoins: true, description: true, createdAt: true },
     }),
+    prisma.withdrawal.findMany({
+      where: { userId: user.id },
+      orderBy: { requestedAt: "desc" },
+      take: 20,
+      select: { id: true, amountCoins: true, method: true, status: true, requestedAt: true, paymentReference: true, reviewNote: true },
+    }),
+    prisma.walletDebt.aggregate({ where: { userId: user.id, outstandingCoins: { gt: 0 } }, _sum: { outstandingCoins: true } }),
   ]);
   const pendingCoins = pending._sum.amountCoins ?? 0;
   const availableCoins = available._sum.amountCoins ?? 0;
+  const outstandingDebt = debt._sum.outstandingCoins ?? 0;
 
   return (
     <main>
@@ -34,6 +44,22 @@ export default async function AccountPage() {
             <tbody>{entries.map((entry) => <tr key={entry.id}>
               <td>{entry.createdAt.toLocaleDateString()}</td><td>{entry.description}</td>
               <td>{entry.status.toLowerCase()}</td><td>{entry.amountCoins.toLocaleString()}</td>
+            </tr>)}</tbody>
+          </table>
+        )}
+      </section>
+      {outstandingDebt > 0 && <p className="notice">Outstanding reversal debt: {outstandingDebt.toLocaleString()} coins. Future released rewards pay this down before becoming available.</p>}
+      {withdrawalsEnabled()
+        ? <WithdrawalForm availableCoins={availableCoins} hasDebt={outstandingDebt > 0} />
+        : <section className="card"><h2>Withdraw</h2><p>Withdrawals are currently disabled.</p></section>}
+      <section className="card">
+        <h2>Withdrawal history</h2>
+        {withdrawals.length === 0 ? <p className="muted">No withdrawal requests yet.</p> : (
+          <table><thead><tr><th>Date</th><th>Method</th><th>Coins</th><th>Status</th><th>Payment reference / note</th></tr></thead>
+            <tbody>{withdrawals.map((withdrawal) => <tr key={withdrawal.id}>
+              <td>{withdrawal.requestedAt.toLocaleDateString()}</td><td>{withdrawal.method}</td>
+              <td>{withdrawal.amountCoins.toLocaleString()}</td><td>{withdrawal.status.toLowerCase()}</td>
+              <td>{withdrawal.paymentReference ?? withdrawal.reviewNote ?? "—"}</td>
             </tr>)}</tbody>
           </table>
         )}

@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
-import { loadEnvConfig } from "@next/env";
 import { defineConfig } from "vitest/config";
+import { getLocalTestDatabaseUrl } from "./scripts/test-database-url";
 
-loadEnvConfig(process.cwd());
+process.env.DATABASE_URL = getLocalTestDatabaseUrl();
 
 export default defineConfig({
   resolve: {
