@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getAppUrl } from "@/lib/app-url";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: getAppUrl(),
   title: "Gscreen Rewards",
   description: "Earn rewards for eligible activities.",
 };
