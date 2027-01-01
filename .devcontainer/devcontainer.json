@@ -1,0 +1,9 @@
+{
+  "name": "Gscreen Rewards",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-24-bookworm",
+  "forwardPorts": [3000, 5432],
+  "postCreateCommand": "npm install",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  }
+}

@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Gscreen Rewards",
+  description: "Earn rewards for eligible activities.",
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en">
+      <body>
+        <header>
+          <Link href="/">Gscreen Rewards</Link>
+          <nav aria-label="Main navigation">
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
+          </nav>
+        </header>
+        {children}
+        <footer>
+          <Link href="/terms">Terms</Link>
+          <Link href="/privacy">Privacy</Link>
+        </footer>
+      </body>
+    </html>
+  );
+}
